@@ -6,6 +6,7 @@ export type ScreenId =
   | "profile-setup"
   | "home"
   | "route"
+  | "active-trip"
   | "safety-layers"
   | "crime-risk"
   | "sos"
@@ -117,6 +118,26 @@ interface AppState {
   transportMode: "walking" | "driving" | "transit";
   setDestination: (dest: string) => void;
   setTransportMode: (mode: "walking" | "driving" | "transit") => void;
+
+  // User location (real GPS)
+  userLocation: { lng: number; lat: number } | null;
+  setUserLocation: (loc: { lng: number; lat: number } | null) => void;
+
+  // Active trip
+  tripActive: boolean;
+  tripStartTime: number | null;
+  tripRoute: [number, number][] | null; // selected route coordinates
+  tripDistance: number; // meters
+  tripSpeed: number; // km/h
+  tripTimer: number; // seconds
+  startActiveTrip: (route: [number, number][], destination: string) => void;
+  endActiveTrip: () => void;
+  updateTripStats: (speed: number, distance: number) => void;
+  setTripTimer: (seconds: number) => void;
+
+  // Recent trips
+  recentTrips: { id: string; destination: string; date: string; duration: string; distance: string; score: number }[];
+  addRecentTrip: (trip: { destination: string; duration: string; distance: string; score: number }) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -286,4 +307,68 @@ export const useAppStore = create<AppState>((set) => ({
   transportMode: "walking",
   setDestination: (dest) => set({ destination: dest }),
   setTransportMode: (mode) => set({ transportMode: mode }),
+
+  userLocation: null,
+  setUserLocation: (loc) => set({ userLocation: loc }),
+
+  tripActive: false,
+  tripStartTime: null,
+  tripRoute: null,
+  tripDistance: 0,
+  tripSpeed: 0,
+  tripTimer: 0,
+
+  startActiveTrip: (route, dest) =>
+    set({
+      tripActive: true,
+      tripStartTime: Date.now(),
+      tripRoute: route,
+      tripDistance: 0,
+      tripSpeed: 0,
+      tripTimer: 0,
+      destination: dest,
+      currentScreen: "active-trip",
+      screenHistory: ["active-trip"],
+    }),
+
+  endActiveTrip: () =>
+    set((state) => {
+      // Add to recent trips
+      const duration = state.tripStartTime
+        ? `${Math.floor((Date.now() - state.tripStartTime) / 60000)} min`
+        : "0 min";
+      const newTrip = {
+        id: Date.now().toString(),
+        destination: state.destination || "Unknown",
+        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        duration,
+        distance: `${(state.tripDistance / 1000).toFixed(1)} km`,
+        score: 85,
+      };
+      return {
+        tripActive: false,
+        tripStartTime: null,
+        tripRoute: null,
+        tripDistance: 0,
+        tripSpeed: 0,
+        tripTimer: 0,
+        recentTrips: [newTrip, ...state.recentTrips].slice(0, 5),
+        currentScreen: "home",
+        screenHistory: ["home"],
+      };
+    }),
+
+  updateTripStats: (speed, distance) =>
+    set({ tripSpeed: speed, tripDistance: distance }),
+
+  setTripTimer: (seconds) => set({ tripTimer: seconds }),
+
+  recentTrips: [],
+  addRecentTrip: (trip) =>
+    set((state) => ({
+      recentTrips: [
+        { id: Date.now().toString(), date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), ...trip },
+        ...state.recentTrips,
+      ].slice(0, 5),
+    })),
 }));

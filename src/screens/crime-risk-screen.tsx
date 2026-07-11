@@ -1,63 +1,103 @@
 "use client";
 
-import { AlertTriangle, MapPin, TrendingDown, Shield } from "lucide-react";
+import { AlertTriangle, MapPin, TrendingDown, Shield, Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { ScreenHeader } from "@/components/app/screen-header";
-import { MapView } from "@/components/app/map-view";
+import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
+import { RISK_ZONES } from "@/lib/safety-data";
+import { haversineDistance, formatDistance } from "@/lib/geo";
 
 export function CrimeRiskScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
+  const userLocation = useAppStore((s) => s.userLocation);
 
-  const riskAreas = [
-    { name: "Barakhamba Road", level: "High", incidents: 14, color: "#FF3B30", time: "Last 7 days" },
-    { name: "Old Delhi Market", level: "Medium", incidents: 8, color: "#FF9500", time: "Last 7 days" },
-    { name: "Ring Road Section", level: "Medium", incidents: 6, color: "#FF9500", time: "Last 7 days" },
+  // Sort risk zones by distance to user
+  const riskZonesWithDistance = RISK_ZONES.map((z) => ({
+    ...z,
+    distance: userLocation ? haversineDistance(userLocation.lat, userLocation.lng, z.lat, z.lng) : 0,
+  })).sort((a, b) => a.distance - b.distance);
+
+  const nearbyRisks = riskZonesWithDistance.filter((z) => z.distance < 5000).slice(0, 3);
+  const safeAreas = riskZonesWithDistance
+    .filter((z) => z.riskScore < 30)
+    .slice(0, 3);
+
+  // Map markers for risk zones
+  const riskMarkers = riskZonesWithDistance
+    .filter((z) => z.distance < 8000)
+    .map((z) => ({
+      lng: z.lng,
+      lat: z.lat,
+      element: createEmojiMarker(z.riskScore > 60 ? "🔴" : z.riskScore > 40 ? "🟠" : "🟡", 20),
+      popup: `<div style="padding:4px 8px;text-align:center;">
+        <strong>${z.name}</strong><br>
+        <span style="font-size:12px;color:#666;">Risk Score: ${z.riskScore}/100</span>
+      </div>`,
+    }));
+
+  const mapMarkers = [
+    ...(userLocation ? [{ lng: userLocation.lng, lat: userLocation.lat, color: "#5E5CE6" }] : []),
+    ...riskMarkers,
   ];
 
-  const safeAreas = [
-    { name: "Connaught Place", score: 92, stations: 4 },
-    { name: "India Gate", score: 95, stations: 3 },
-    { name: "Parliament Street", score: 89, stations: 5 },
-  ];
+  const getColor = (score: number) => (score > 60 ? "#FF3B30" : score > 40 ? "#FF9500" : "#FFCC00");
+  const getLevel = (score: number) => (score > 60 ? "High" : score > 40 ? "Medium" : "Low");
 
   return (
     <div className="flex-1 flex flex-col bg-muted/30 overflow-hidden">
       <ScreenHeader title="Crime Risk Map" />
 
       <div className="flex-1 overflow-y-auto no-scrollbar">
-        {/* Map with heatmap */}
+        {/* Map with risk zones */}
         <div className="px-5 pt-3 pb-4">
-          <div className="relative h-60 rounded-3xl overflow-hidden shadow-sm">
-            <MapView variant="crime" showHeatmap showUserPin className="w-full h-full" />
-          </div>
-        </div>
-
-        {/* High Risk Warning */}
-        <div className="px-5 pb-4">
-          <div className="rounded-3xl bg-gradient-to-br from-[#FF3B30] to-[#FF6B5C] p-4 text-white shadow-lg shadow-red-500/20">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-                <AlertTriangle className="h-5 w-5 text-white" />
+          <div className="relative h-60 rounded-3xl overflow-hidden shadow-sm bg-muted">
+            {userLocation ? (
+              <MapboxMap
+                center={userLocation}
+                zoom={12}
+                markers={mapMarkers}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#5E5CE6]" />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                  <h3 className="text-sm font-bold uppercase tracking-wide">High Risk Area</h3>
-                </div>
-                <p className="text-sm font-semibold">Barakhamba Road — 250m ahead</p>
-                <p className="text-xs opacity-90 mt-1">
-                  14 incidents reported in the last 7 days. Consider taking an alternative route.
-                </p>
-                <button
-                  onClick={() => showScreen("route")}
-                  className="mt-3 px-4 py-2 rounded-xl bg-white text-red-500 text-xs font-bold hover:bg-white/90 transition"
-                >
-                  Find Safer Route
-                </button>
-              </div>
+            )}
+            {/* Crime risk badge */}
+            <div className="absolute top-3 left-3 px-3 py-1.5 rounded-full bg-red-500 text-white text-xs font-semibold shadow-md flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+              Risk Zone Map
             </div>
           </div>
         </div>
+
+        {/* High Risk Warning (if nearby) */}
+        {nearbyRisks[0] && nearbyRisks[0].riskScore > 60 && (
+          <div className="px-5 pb-4">
+            <div className="rounded-3xl bg-gradient-to-br from-[#FF3B30] to-[#FF6B5C] p-4 text-white shadow-lg shadow-red-500/20">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-5 w-5 text-white" />
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                    <h3 className="text-sm font-bold uppercase tracking-wide">High Risk Area</h3>
+                  </div>
+                  <p className="text-sm font-semibold">{nearbyRisks[0].name} — {formatDistance(nearbyRisks[0].distance)} away</p>
+                  <p className="text-xs opacity-90 mt-1">
+                    Risk score {nearbyRisks[0].riskScore}/100. Consider taking an alternative route.
+                  </p>
+                  <button
+                    onClick={() => showScreen("route")}
+                    className="mt-3 px-4 py-2 rounded-xl bg-white text-red-500 text-xs font-bold hover:bg-white/90 transition"
+                  >
+                    Find Safer Route
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Risk Areas List */}
         <div className="px-5 pb-4">
@@ -66,21 +106,23 @@ export function CrimeRiskScreen() {
             Risk Areas Near You
           </h3>
           <div className="space-y-2">
-            {riskAreas.map((area, i) => (
+            {nearbyRisks.map((area, i) => (
               <div key={i} className="bg-white rounded-2xl p-3.5 border border-border/50 flex items-center gap-3">
-                <div className="w-1 h-10 rounded-full" style={{ backgroundColor: area.color }} />
+                <div className="w-1 h-10 rounded-full" style={{ backgroundColor: getColor(area.riskScore) }} />
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="text-sm font-semibold text-foreground">{area.name}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">{area.incidents} incidents · {area.time}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Risk score {area.riskScore}/100 · {formatDistance(area.distance)} away
+                  </p>
                 </div>
                 <span
                   className="text-[10px] px-2 py-1 rounded-full font-bold text-white"
-                  style={{ backgroundColor: area.color }}
+                  style={{ backgroundColor: getColor(area.riskScore) }}
                 >
-                  {area.level}
+                  {getLevel(area.riskScore)}
                 </span>
               </div>
             ))}
@@ -91,17 +133,19 @@ export function CrimeRiskScreen() {
         <div className="px-5 pb-5">
           <h3 className="text-sm font-bold text-foreground mb-2 px-1 flex items-center gap-1.5">
             <Shield className="h-4 w-4 text-[#34C759]" fill="currentColor" />
-            Nearby Safe Zones
+            Safer Areas Nearby
           </h3>
           <div className="space-y-2">
             {safeAreas.map((area, i) => (
               <div key={i} className="bg-white rounded-2xl p-3.5 border border-border/50 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-[#34C759]/10 flex items-center justify-center shrink-0">
-                  <span className="text-sm font-bold text-[#34C759]">{area.score}</span>
+                  <span className="text-sm font-bold text-[#34C759]">{100 - area.riskScore}</span>
                 </div>
                 <div className="flex-1">
                   <span className="text-sm font-semibold text-foreground">{area.name}</span>
-                  <p className="text-xs text-muted-foreground mt-0.5">{area.stations} police stations nearby</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Safety score {100 - area.riskScore}/100 · {formatDistance(area.distance)} away
+                  </p>
                 </div>
                 <span className="text-[10px] px-2 py-1 rounded-full bg-[#34C759]/10 text-[#34C759] font-bold">SAFE</span>
               </div>

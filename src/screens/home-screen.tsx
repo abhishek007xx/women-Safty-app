@@ -1,14 +1,59 @@
 "use client";
 
-import { Search, Mic, Share2, Route, MapPin, Phone, Layers, AlertTriangle, Sparkles, ChevronRight, Zap } from "lucide-react";
+import { useEffect } from "react";
+import { Search, Mic, Share2, Route, MapPin, Phone, Layers, AlertTriangle, Sparkles, ChevronRight, Zap, Navigation, Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
-import { MapView } from "@/components/app/map-view";
+import { MapboxMap } from "@/components/app/mapbox-map";
+import { getCurrentPosition } from "@/lib/config";
+import { RISK_ZONES } from "@/lib/safety-data";
 
 export function HomeScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
   const user = useAppStore((s) => s.user);
   const safetyScore = useAppStore((s) => s.safetyScore);
   const triggerSOS = useAppStore((s) => s.triggerSOS);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const setUserLocation = useAppStore((s) => s.setUserLocation);
+  const setSafetyScore = useAppStore((s) => s.setSafetyScore);
+  const recentTrips = useAppStore((s) => s.recentTrips);
+  const tripActive = useAppStore((s) => s.tripActive);
+
+  // Get user location on mount
+  useEffect(() => {
+    if (!userLocation) {
+      getCurrentPosition().then((pos) => {
+        if (pos) {
+          setUserLocation({ lng: pos.coords.longitude, lat: pos.coords.latitude });
+        } else {
+          // Fallback to Delhi center (Connaught Place)
+          setUserLocation({ lng: 77.219, lat: 28.6328 });
+        }
+      });
+    }
+  }, [userLocation, setUserLocation]);
+
+  // Calculate safety score based on nearest risk zones
+  useEffect(() => {
+    if (!userLocation) return;
+    let maxRisk = 0;
+    for (const zone of RISK_ZONES) {
+      // haversine approximation
+      const R = 6371000;
+      const dLat = ((zone.lat - userLocation.lat) * Math.PI) / 180;
+      const dLng = ((zone.lng - userLocation.lng) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((userLocation.lat * Math.PI) / 180) *
+          Math.cos((zone.lat * Math.PI) / 180) *
+          Math.sin(dLng / 2) ** 2;
+      const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (dist < 1000 && zone.riskScore > maxRisk) {
+        maxRisk = zone.riskScore;
+      }
+    }
+    const score = Math.max(40, Math.round(100 - maxRisk * 0.5));
+    setSafetyScore(score);
+  }, [userLocation, setSafetyScore]);
 
   const quickActions = [
     { icon: Share2, label: "Share Live", color: "#5E5CE6", bg: "#5E5CE6", action: () => showScreen("live-location") },
@@ -17,8 +62,51 @@ export function HomeScreen() {
     { icon: Phone, label: "Helpline", color: "#FF9500", bg: "#FF9500", action: () => {} },
   ];
 
+  // Risk zone markers for map
+  const riskMarkers = RISK_ZONES.filter((z) => {
+    if (!userLocation) return false;
+    const R = 6371000;
+    const dLat = ((z.lat - userLocation.lat) * Math.PI) / 180;
+    const dLng = ((z.lng - userLocation.lng) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos((userLocation.lat * Math.PI) / 180) *
+        Math.cos((z.lat * Math.PI) / 180) *
+        Math.sin(dLng / 2) ** 2;
+    const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return dist < 3000; // within 3km
+  }).map((z) => ({
+    lng: z.lng,
+    lat: z.lat,
+    color: z.riskScore > 60 ? "#FF3B30" : z.riskScore > 40 ? "#FF9500" : "#FFCC00",
+  }));
+
+  const mapMarkers = [
+    ...(userLocation ? [{ lng: userLocation.lng, lat: userLocation.lat, color: "#5E5CE6" }] : []),
+    ...riskMarkers,
+  ];
+
   return (
     <div className="flex-1 flex flex-col bg-muted/30 overflow-y-auto no-scrollbar">
+      {/* Active Trip Banner */}
+      {tripActive && (
+        <button
+          onClick={() => showScreen("active-trip")}
+          className="mx-5 mt-3 p-3 rounded-2xl bg-gradient-to-r from-[#34C759] to-[#2BB24C] text-white shadow-lg shadow-green-500/20 flex items-center justify-between active:scale-[0.98] transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+              <Navigation className="h-5 w-5 text-white" />
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-bold">Trip in Progress</p>
+              <p className="text-xs opacity-90">Tap to view live tracking</p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 opacity-80" />
+        </button>
+      )}
+
       {/* Greeting */}
       <div className="px-5 pt-4 pb-3 bg-white">
         <div className="flex items-center justify-between">
@@ -37,22 +125,32 @@ export function HomeScreen() {
 
       {/* Search Bar */}
       <div className="px-5 pb-3 bg-white">
-        <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-          <input
-            placeholder="Search safe places, routes..."
-            className="w-full h-11 pl-11 pr-11 rounded-2xl bg-muted/60 border border-border text-sm placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-[#5E5CE6]/30 transition"
-          />
-          <button className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center">
-            <Mic className="h-4.5 w-4.5 text-[#5E5CE6]" />
-          </button>
-        </div>
+        <button
+          onClick={() => showScreen("route")}
+          className="w-full flex items-center gap-2 h-11 px-4 rounded-2xl bg-muted/60 border border-border text-sm text-muted-foreground/70 hover:bg-muted transition"
+        >
+          <Search className="h-5 w-5 text-muted-foreground" />
+          <span className="flex-1 text-left">Search destination, plan safe route...</span>
+          <Mic className="h-4.5 w-4.5 text-[#5E5CE6]" />
+        </button>
       </div>
 
       {/* Map */}
       <div className="px-5 pb-3">
-        <div className="relative h-52 rounded-3xl overflow-hidden shadow-sm">
-          <MapView variant="home" showUserPin showSafeZones showPolicePins className="w-full h-full" />
+        <div className="relative h-52 rounded-3xl overflow-hidden shadow-sm bg-muted">
+          {userLocation ? (
+            <MapboxMap
+              center={userLocation}
+              zoom={13}
+              markers={mapMarkers}
+              showUserLocation
+              userLocation={userLocation}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <Loader2 className="h-8 w-8 animate-spin text-[#5E5CE6]" />
+            </div>
+          )}
           <button
             onClick={() => showScreen("safety-layers")}
             className="absolute left-3 bottom-3 px-3 py-2 rounded-xl glass shadow-md flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-white/95 transition"
@@ -60,12 +158,23 @@ export function HomeScreen() {
             <Layers className="h-3.5 w-3.5 text-[#5E5CE6]" />
             Safety Layers
           </button>
+          <button
+            onClick={() => showScreen("crime-risk")}
+            className="absolute right-3 bottom-3 px-3 py-2 rounded-xl glass shadow-md flex items-center gap-1.5 text-xs font-semibold text-foreground hover:bg-white/95 transition"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 text-[#FF3B30]" />
+            Risk Map
+          </button>
         </div>
       </div>
 
       {/* Safety Score Card */}
       <div className="px-5 pb-3">
-        <div className="rounded-3xl bg-gradient-to-br from-[#34C759] to-[#2BB24C] p-4 text-white shadow-lg shadow-green-500/20 relative overflow-hidden">
+        <div className={`rounded-3xl p-4 text-white shadow-lg relative overflow-hidden ${
+          safetyScore >= 80 ? "bg-gradient-to-br from-[#34C759] to-[#2BB24C] shadow-green-500/20" :
+          safetyScore >= 60 ? "bg-gradient-to-br from-[#FF9500] to-[#FF7A00] shadow-orange-500/20" :
+          "bg-gradient-to-br from-[#FF3B30] to-[#FF6B5C] shadow-red-500/20"
+        }`}>
           <div className="absolute top-0 right-0 w-28 h-28 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/4" />
           <div className="relative flex items-center gap-4">
             {/* Circular Progress */}
@@ -86,10 +195,16 @@ export function HomeScreen() {
             <div className="flex-1">
               <div className="flex items-center gap-1.5 mb-1">
                 <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                <span className="text-xs font-semibold uppercase tracking-wide opacity-90">Safe Zone</span>
+                <span className="text-xs font-semibold uppercase tracking-wide opacity-90">
+                  {safetyScore >= 80 ? "Safe Zone" : safetyScore >= 60 ? "Moderate Zone" : "Caution Zone"}
+                </span>
               </div>
-              <h3 className="text-lg font-bold leading-tight">You&apos;re in a safe area</h3>
-              <p className="text-xs opacity-80 mt-0.5">Connaught Place, New Delhi</p>
+              <h3 className="text-lg font-bold leading-tight">
+                {safetyScore >= 80 ? "You're in a safe area" : safetyScore >= 60 ? "Stay alert in this area" : "Exercise caution here"}
+              </h3>
+              <p className="text-xs opacity-80 mt-0.5">
+                {userLocation ? `${userLocation.lat.toFixed(4)}, ${userLocation.lng.toFixed(4)}` : "Locating..."}
+              </p>
             </div>
           </div>
         </div>
@@ -135,31 +250,30 @@ export function HomeScreen() {
         </button>
       </div>
 
-      {/* Alerts Preview */}
-      <div className="px-5 pb-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-sm font-bold text-foreground">Safety Alerts</h3>
-          <button onClick={() => showScreen("alerts")} className="text-xs font-medium text-[#5E5CE6]">
-            View All
-          </button>
+      {/* Recent Trips */}
+      {recentTrips.length > 0 && (
+        <div className="px-5 pb-3">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-bold text-foreground">Recent Trips</h3>
+          </div>
+          <div className="space-y-2">
+            {recentTrips.map((trip) => (
+              <div key={trip.id} className="bg-white rounded-2xl p-3 border border-border/50 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#34C759]/10 flex items-center justify-center">
+                  <Navigation className="h-5 w-5 text-[#34C759]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">{trip.destination}</p>
+                  <p className="text-xs text-muted-foreground">{trip.date} · {trip.duration} · {trip.distance}</p>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-[#34C759]/10 flex items-center justify-center">
+                  <span className="text-xs font-bold text-[#34C759]">{trip.score}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <button
-          onClick={() => showScreen("alerts")}
-          className="w-full p-3.5 rounded-2xl bg-white border border-border/50 flex items-start gap-3 hover:shadow-md transition text-left"
-        >
-          <div className="w-9 h-9 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
-            <AlertTriangle className="h-4.5 w-4.5 text-red-500" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">High Risk Area</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-600 font-semibold">HIGH</span>
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">Nearby incident reported on Barakhamba Road</p>
-            <span className="text-[10px] text-muted-foreground/70 mt-1 block">2 min ago</span>
-          </div>
-        </button>
-      </div>
+      )}
 
       {/* AI Assistant */}
       <div className="px-5 pb-5">

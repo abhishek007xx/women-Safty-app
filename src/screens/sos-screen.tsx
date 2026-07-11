@@ -3,11 +3,15 @@
 import { useState, useEffect } from "react";
 import { Phone, MessageSquare, Video, X, Send, AlertTriangle, MapPin } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
+import { getCurrentPosition } from "@/lib/config";
 
 export function SosScreen() {
   const cancelSOS = useAppStore((s) => s.cancelSOS);
   const emergencyContacts = useAppStore((s) => s.emergencyContacts);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const setUserLocation = useAppStore((s) => s.setUserLocation);
   const [countdown, setCountdown] = useState(5);
+  const [sosLocation, setSosLocation] = useState<{ lat: number; lng: number } | null>(userLocation);
 
   const activated = countdown === 0;
 
@@ -17,6 +21,19 @@ export function SosScreen() {
       return () => clearTimeout(timer);
     }
   }, [countdown]);
+
+  // Get real GPS location when SOS activates
+  useEffect(() => {
+    if (activated) {
+      getCurrentPosition().then((pos) => {
+        if (pos) {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setSosLocation(loc);
+          setUserLocation(loc);
+        }
+      });
+    }
+  }, [activated, setUserLocation]);
 
   return (
     <div className="flex-1 flex flex-col bg-gradient-to-b from-[#FF3B30] via-[#E0352B] to-[#C72A22] text-white overflow-y-auto no-scrollbar">
@@ -75,8 +92,12 @@ export function SosScreen() {
               <MapPin className="h-4 w-4 text-white" />
               <span className="text-xs font-semibold uppercase tracking-wide opacity-90">Live Location</span>
             </div>
-            <p className="text-sm font-semibold">Connaught Place, New Delhi</p>
-            <p className="text-xs opacity-80 mt-0.5 font-mono">28.6139° N, 77.2090° E</p>
+            <p className="text-sm font-semibold">
+              {sosLocation ? `${sosLocation.lat.toFixed(4)}° N, ${sosLocation.lng.toFixed(4)}° E` : "Fetching location..."}
+            </p>
+            <p className="text-xs opacity-80 mt-0.5 font-mono">
+              {sosLocation ? `Lat: ${sosLocation.lat}, Lng: ${sosLocation.lng}` : "Locating..."}
+            </p>
             <div className="flex items-center gap-1.5 mt-2">
               <span className="w-2 h-2 rounded-full bg-green-300 animate-pulse" />
               <span className="text-xs opacity-90">Sharing in real-time</span>

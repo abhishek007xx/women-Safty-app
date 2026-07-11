@@ -17,6 +17,7 @@ import { LiveLocationScreen } from "@/screens/live-location-screen";
 import { AlertsScreen } from "@/screens/alerts-screen";
 import { AssistantScreen } from "@/screens/assistant-screen";
 import { ProfileScreen } from "@/screens/profile-screen";
+import { ActiveTripScreen } from "@/screens/active-trip-screen";
 
 const screensWithNav = ["home", "route", "alerts", "profile", "nearby", "live-location", "assistant", "safety-layers", "crime-risk"];
 
@@ -52,6 +53,7 @@ export default function Home() {
       case "alerts": return <AlertsScreen />;
       case "assistant": return <AssistantScreen />;
       case "profile": return <ProfileScreen />;
+      case "active-trip": return <ActiveTripScreen />;
       default: return <HomeScreen />;
     }
   };
