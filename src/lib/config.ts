@@ -1,7 +1,7 @@
 // SafeHer Configuration — Mapbox & Supabase
 export const CONFIG = {
   // Mapbox (used for map rendering + geocoding + directions)
-  MAPBOX_TOKEN: "process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "YOUR_MAPBOX_PUBLIC_TOKEN"",
+  MAPBOX_TOKEN: process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "YOUR_MAPBOX_PUBLIC_TOKEN",
 
   // Supabase
   SUPABASE_URL: "https://kpxnnqiimbdgonlretgy.supabase.co",
