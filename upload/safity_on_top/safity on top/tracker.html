@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeHer — Emergency Contact Live Tracking</title>
+  
+  <!-- Mapbox GL JS CDN -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.js"></script>
+
+  <!-- Supabase JS Client CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  
+  <!-- Config Import -->
+  <script src="js/config.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #1A1A2E;
+      --bg-card: rgba(22, 22, 40, 0.95);
+      --accent: #E94560;
+      --success: #00D2A0;
+      --text-primary: #FFFFFF;
+      --text-secondary: #A0A0C0;
+      --border: rgba(255, 255, 255, 0.08);
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    #tracker-layout {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    /* Red emergency banner */
+    #emergency-banner {
+      display: none;
+      background: linear-gradient(90deg, #E94560, #C32746);
+      color: white;
+      text-align: center;
+      padding: 12px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      z-index: 1000;
+      box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4);
+      animation: alertBlink 1.5s infinite;
+      letter-spacing: 1px;
+    }
+
+    @keyframes alertBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.8; }
+    }
+
+    /* Map container */
+    #map-container {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating Status Panel */
+    #status-panel {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      right: 24px;
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      z-index: 500;
+      max-width: 480px;
+      margin: 0 auto;
+      transition: all 0.3s ease;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .user-info h3 {
+      font-size: 1.2rem;
+      font-weight: 800;
+    }
+
+    .user-info p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .status-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 20px;
+      text-transform: uppercase;
+    }
+
+    .status-active {
+      background: rgba(0, 210, 160, 0.15);
+      color: var(--success);
+    }
+
+    .status-emergency {
+      background: rgba(233, 69, 96, 0.15);
+      color: var(--accent);
+      animation: alertPulse 1.5s infinite;
+    }
+
+    @keyframes alertPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .status-completed {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-secondary);
+    }
+
+    .panel-body {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    /* User Location Marker styling */
+    .pulse-marker {
+      width: 20px;
+      height: 20px;
+      border: 3px solid white;
+      border-radius: 50%;
+      background: #00D2A0;
+      box-shadow: 0 0 15px rgba(0, 210, 160, 0.6);
+      animation: locationPulse 2s infinite;
+    }
+
+    .pulse-marker.emergency {
+      background: #E94560;
+      box-shadow: 0 0 15px rgba(233, 69, 96, 0.8);
+    }
+
+    @keyframes locationPulse {
+      0% { box-shadow: 0 0 0 0 rgba(0, 210, 160, 0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(0, 210, 160, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(0, 210, 160, 0); }
+    }
+
+    /* Mobile Adaptability */
+    @media (max-width: 600px) {
+      #status-panel {
+        bottom: 16px;
+        left: 16px;
+        right: 16px;
+        padding: 16px;
+      }
+      .panel-body {
+        gap: 12px;
+      }
+      .stat-value {
+        font-size: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="tracker-layout">
+    <!-- Red Emergency Banner -->
+    <div id="emergency-banner">🚨 EMERGENCY SOS ACTIVE — USER NEEDS HELP 🚨</div>
+    
+    <!-- Map Container -->
+    <div id="map-container"></div>
+    
+    <!-- Status Card -->
+    <div id="status-panel">
+      <div class="panel-header">
+        <div class="user-info">
+          <h3 id="user-display-name">Loading trip...</h3>
+          <p id="trip-id-display">Trip ID: --</p>
+        </div>
+        <span id="trip-status-badge" class="status-badge status-active">--</span>
+      </div>
+      
+      <div class="panel-body">
+        <div class="stat-box">
+          <span class="stat-label">🔋 Battery Status</span>
+          <span id="stat-battery" class="stat-value">--%</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">⏰ Last Updated</span>
+          <span id="stat-updated" class="stat-value">--:--:--</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let map = null;
+    let userMarker = null;
+    let locationTrail = []; // Keep track of last 20 coordinates
+    let supabaseClient = null;
+
+    // Parse Query Params
+    const urlParams = new URLSearchParams(window.location.search);
+    const tripId = urlParams.get('trip_id');
+
+    if (!tripId) {
+      alert("Error: No 'trip_id' provided in the URL.");
+      document.getElementById('user-display-name').textContent = "No Trip ID";
+    }
+
+    // Initialize Supabase Client
+    function initSupabase() {
+      // Use config first, fallback to script global constants if configured
+      const url = window.CONFIG?.SUPABASE_URL || '';
+      const anonKey = window.CONFIG?.SUPABASE_KEY || '';
+      
+      if (!url || !anonKey) {
+        alert("Configuration Error: Supabase parameters are missing.");
+        return null;
+      }
+      return supabase.createClient(url, anonKey);
+    }
+
+    // Load initial trip details and locations
+    async function loadInitialData() {
+      supabaseClient = initSupabase();
+      if (!supabaseClient || !tripId) return;
+
+      document.getElementById('trip-id-display').textContent = `Trip ID: ${tripId}`;
+
+      try {
+        // 1. Fetch Trip details
+        const { data: trip, error: tripErr } = await supabaseClient
+          .from('trips')
+          .select('*')
+          .eq('id', tripId)
+          .single();
+
+        if (tripErr || !trip) {
+          document.getElementById('user-display-name').textContent = "Trip Not Found";
+          return;
+        }
+
+        updateTripStatusUI(trip.status);
+
+        // 2. Fetch last 20 coordinates to populate trail
+        const { data: locations, error: locErr } = await supabaseClient
+          .from('active_locations')
+          .select('*')
+          .eq('trip_id', tripId)
+          .order('recorded_at', { ascending: false })
+          .limit(20);
+
+        if (!locErr && locations && locations.length > 0) {
+          // Reverse to draw line chronologically
+          locationTrail = locations.map(l => [l.lng, l.lat]).reverse();
+          
+          const latestLoc = locations[0];
+          
+          // Init Map centered on last known location
+          initMap([latestLoc.lng, latestLoc.lat]);
+          
+          // Draw trail & marker
+          drawTrail();
+          updateMarker([latestLoc.lng, latestLoc.lat], latestLoc.battery, latestLoc.recorded_at);
+        } else {
+          // Centered on Delhi if no locations recorded yet
+          initMap([77.2, 28.6]);
+        }
+
+        // 3. Subscribe to active_locations realtime insertions
+        subscribeRealtime();
+
+      } catch (err) {
+        console.error('Failed to load initial data:', err);
+      }
+    }
+
+    // Initialize Mapbox Map
+    function initMap(center) {
+      mapboxgl.accessToken = window.CONFIG?.MAPBOX_TOKEN || '';
+      
+      map = new mapboxgl.Map({
+        container: 'map-container',
+        style: 'mapbox://styles/mapbox/dark-v11',
+        center: center,
+        zoom: 15,
+        attributionControl: false
+      });
+
+      map.addControl(new mapboxgl.NavigationControl(), 'bottom-right');
+
+      map.on('load', () => {
+        // Create an empty source for the polyline trail
+        map.addSource('trail-source', {
+          type: 'geojson',
+          data: {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: locationTrail
+            }
+          }
+        });
+
+        // Draw trail layer
+        map.addLayer({
+          id: 'trail-layer',
+          type: 'line',
+          source: 'trail-source',
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          paint: {
+            'line-color': '#00D2A0',
+            'line-width': 4,
+            'line-opacity': 0.8
+          }
+        });
+      });
+    }
+
+    // Draw the polyline trail of historical coordinates
+    function drawTrail() {
+      if (!map || !map.getSource('trail-source')) return;
+
+      map.getSource('trail-source').setData({
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: locationTrail
+        }
+      });
+    }
+
+    // Update marker location and panels
+    function updateMarker(coordinates, battery, recordedAt) {
+      if (!map) return;
+
+      // Update panel info
+      document.getElementById('stat-battery').textContent = `${battery || 100}%`;
+      const timeStr = new Date(recordedAt).toLocaleTimeString();
+      document.getElementById('stat-updated').textContent = timeStr;
+
+      // Add or update marker on map
+      if (userMarker) {
+        userMarker.setLngLat(coordinates);
+      } else {
+        const el = document.createElement('div');
+        el.className = 'pulse-marker';
+        userMarker = new mapboxgl.Marker({ element: el })
+          .setLngLat(coordinates)
+          .addTo(map);
+      }
+
+      // Auto-center map on new coordinates
+      map.easeTo({ center: coordinates });
+    }
+
+    // Update Trip Status UI badges
+    function updateTripStatusUI(status) {
+      const badge = document.getElementById('trip-status-badge');
+      const banner = document.getElementById('emergency-banner');
+      
+      badge.textContent = status;
+      badge.className = 'status-badge';
+      
+      if (status === 'emergency') {
+        badge.classList.add('status-emergency');
+        banner.style.display = 'block';
+        if (userMarker) {
+          userMarker.getElement().classList.add('emergency');
+        }
+      } else if (status === 'completed') {
+        badge.classList.add('status-completed');
+        banner.style.display = 'none';
+      } else {
+        badge.classList.add('status-active');
+        banner.style.display = 'none';
+      }
+
+      // Map polyline color matches emergency status
+      if (map && map.getLayer('trail-layer')) {
+        map.setPaintProperty('trail-layer', 'line-color', status === 'emergency' ? '#E94560' : '#00D2A0');
+      }
+    }
+
+    // Subscribe to database updates using Supabase Channels
+    function subscribeRealtime() {
+      if (!supabaseClient || !tripId) return;
+
+      // 1. Listen for locations insertion
+      supabaseClient
+        .channel('active_locations_realtime')
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'active_locations', filter: `trip_id=eq.${tripId}` },
+          (payload) => {
+            const loc = payload.new;
+            const coords = [loc.lng, loc.lat];
+
+            // Add to trail and prune to keep last 20
+            locationTrail.push(coords);
+            if (locationTrail.length > 20) {
+              locationTrail.shift();
+            }
+
+            // Update trail line & marker
+            drawTrail();
+            updateMarker(coords, loc.battery, loc.recorded_at);
+          }
+        )
+        .subscribe();
+
+      // 2. Listen for trip status updates (completed or emergency toggles)
+      supabaseClient
+        .channel('trips_status_realtime')
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` },
+          (payload) => {
+            const trip = payload.new;
+            updateTripStatusUI(trip.status);
+            
+            if (trip.status === 'emergency') {
+              document.getElementById('user-display-name').textContent = "🚨 User in Distress!";
+            } else if (trip.status === 'completed') {
+              document.getElementById('user-display-name').textContent = "Trip Completed";
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    // Run on Load
+    window.addEventListener('load', () => {
+      loadInitialData();
+      
+      // Wait for layout rendering, then update the header user title
+      setTimeout(async () => {
+        if (supabaseClient && tripId) {
+          const { data: trip } = await supabaseClient.from('trips').select('user_id').eq('id', tripId).single();
+          if (trip) {
+            document.getElementById('user-display-name').textContent = "Protected Person";
+          }
+        }
+      }, 1000);
+    });
+  </script>
+</body>
+</html>

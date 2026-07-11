@@ -1,0 +1,18 @@
+{
+  "name": "SafeHer — Women Safety Companion",
+  "short_name": "SafeHer",
+  "description": "Your personal safety companion. Smart trip tracking, SOS alerts, live location sharing, and nearby safe places.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#5E5CE6",
+  "theme_color": "#5E5CE6",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
