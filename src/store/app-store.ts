@@ -101,8 +101,8 @@ interface AppState {
   setSafetyScore: (score: number) => void;
 
   // Nearby places filter
-  nearbyFilter: "police" | "hospital" | "help";
-  setNearbyFilter: (filter: "police" | "hospital" | "help") => void;
+  nearbyFilter: "police" | "hospital" | "help" | "cctv";
+  setNearbyFilter: (filter: "police" | "hospital" | "help" | "cctv") => void;
 
   // Live location sharing
   sharingContacts: string[];
@@ -239,10 +239,10 @@ export const useAppStore = create<AppState>((set) => ({
     },
     {
       id: "cctv-coverage",
-      label: "CCTV Coverage",
-      description: "Areas under surveillance",
+      label: "CCTV Cameras",
+      description: "100+ Delhi CCTV camera locations",
       icon: "📹",
-      enabled: false,
+      enabled: true,
       color: "#AF52DE",
     },
     {

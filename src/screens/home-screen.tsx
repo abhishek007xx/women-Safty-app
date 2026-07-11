@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import { Search, Mic, Share2, Route, MapPin, Phone, Layers, AlertTriangle, Sparkles, ChevronRight, Zap, Navigation, Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
-import { MapboxMap } from "@/components/app/mapbox-map";
+import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
 import { getCurrentPosition } from "@/lib/config";
 import { RISK_ZONES } from "@/lib/safety-data";
+import { CCTV_CAMERAS } from "@/lib/cctv-data";
 
 export function HomeScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
@@ -17,6 +18,8 @@ export function HomeScreen() {
   const setSafetyScore = useAppStore((s) => s.setSafetyScore);
   const recentTrips = useAppStore((s) => s.recentTrips);
   const tripActive = useAppStore((s) => s.tripActive);
+  const safetyLayers = useAppStore((s) => s.safetyLayers);
+  const cctvEnabled = safetyLayers.find((l) => l.id === "cctv-coverage")?.enabled ?? false;
 
   // Get user location on mount
   useEffect(() => {
@@ -81,9 +84,31 @@ export function HomeScreen() {
     color: z.riskScore > 60 ? "#FF3B30" : z.riskScore > 40 ? "#FF9500" : "#FFCC00",
   }));
 
+  // CCTV markers (only if layer enabled and within 3km)
+  const cctvMarkers = cctvEnabled && userLocation
+    ? CCTV_CAMERAS.filter((cam) => {
+        const R = 6371000;
+        const dLat = ((cam.lat - userLocation.lat) * Math.PI) / 180;
+        const dLng = ((cam.lng - userLocation.lng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos((userLocation.lat * Math.PI) / 180) *
+            Math.cos((cam.lat * Math.PI) / 180) *
+            Math.sin(dLng / 2) ** 2;
+        const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return dist < 3000;
+      }).map((cam) => ({
+        lng: cam.lng,
+        lat: cam.lat,
+        element: createEmojiMarker("📹", 20),
+        popup: `<div style="padding:4px 8px;text-align:center;"><strong>📹 ${cam.name}</strong><br><span style="font-size:11px;color:#666;">${cam.area}</span></div>`,
+      }))
+    : [];
+
   const mapMarkers = [
     ...(userLocation ? [{ lng: userLocation.lng, lat: userLocation.lat, color: "#5E5CE6" }] : []),
     ...riskMarkers,
+    ...cctvMarkers,
   ];
 
   return (

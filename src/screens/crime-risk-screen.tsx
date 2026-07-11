@@ -1,15 +1,18 @@
 "use client";
 
-import { AlertTriangle, MapPin, TrendingDown, Shield, Loader2 } from "lucide-react";
+import { AlertTriangle, MapPin, TrendingDown, Shield, Loader2, Video } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
 import { RISK_ZONES } from "@/lib/safety-data";
+import { CCTV_CAMERAS } from "@/lib/cctv-data";
 import { haversineDistance, formatDistance } from "@/lib/geo";
 
 export function CrimeRiskScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
   const userLocation = useAppStore((s) => s.userLocation);
+  const safetyLayers = useAppStore((s) => s.safetyLayers);
+  const cctvEnabled = safetyLayers.find((l) => l.id === "cctv-coverage")?.enabled ?? false;
 
   // Sort risk zones by distance to user
   const riskZonesWithDistance = RISK_ZONES.map((z) => ({
@@ -35,10 +38,26 @@ export function CrimeRiskScreen() {
       </div>`,
     }));
 
+  // CCTV markers (if layer enabled and within 5km)
+  const cctvMarkers = cctvEnabled && userLocation
+    ? CCTV_CAMERAS.filter((cam) => haversineDistance(userLocation.lat, userLocation.lng, cam.lat, cam.lng) < 5000)
+        .map((cam) => ({
+          lng: cam.lng,
+          lat: cam.lat,
+          element: createEmojiMarker("📹", 18),
+          popup: `<div style="padding:4px 8px;text-align:center;"><strong>📹 ${cam.name}</strong><br><span style="font-size:11px;color:#666;">${cam.area}</span></div>`,
+        }))
+    : [];
+
   const mapMarkers = [
     ...(userLocation ? [{ lng: userLocation.lng, lat: userLocation.lat, color: "#5E5CE6" }] : []),
     ...riskMarkers,
+    ...cctvMarkers,
   ];
+
+  const nearbyCctvCount = cctvEnabled && userLocation
+    ? CCTV_CAMERAS.filter((cam) => haversineDistance(userLocation.lat, userLocation.lng, cam.lat, cam.lng) < 5000).length
+    : 0;
 
   const getColor = (score: number) => (score > 60 ? "#FF3B30" : score > 40 ? "#FF9500" : "#FFCC00");
   const getLevel = (score: number) => (score > 60 ? "High" : score > 40 ? "Medium" : "Low");
@@ -152,6 +171,27 @@ export function CrimeRiskScreen() {
             ))}
           </div>
         </div>
+
+        {/* CCTV Surveillance Coverage */}
+        {cctvEnabled && (
+          <div className="px-5 pb-5">
+            <div className="rounded-2xl bg-[#AF52DE]/8 border border-[#AF52DE]/15 p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Video className="h-5 w-5 text-[#AF52DE]" />
+                <h3 className="text-sm font-bold text-foreground">CCTV Surveillance Coverage</h3>
+              </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                {nearbyCctvCount} CCTV cameras monitoring within 5km of your location. Areas with CCTV coverage are safer.
+              </p>
+              <button
+                onClick={() => showScreen("nearby")}
+                className="w-full h-9 rounded-xl bg-[#AF52DE] text-white text-xs font-bold active:scale-95 transition"
+              >
+                View All CCTV Cameras
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

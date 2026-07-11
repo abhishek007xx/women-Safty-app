@@ -85,6 +85,21 @@ export function SafetyLayersScreen() {
           </div>
           <span className="text-muted-foreground">›</span>
         </button>
+
+        {/* CCTV Cameras CTA */}
+        <button
+          onClick={() => showScreen("nearby")}
+          className="w-full mt-2.5 p-4 rounded-2xl bg-white border border-border/50 flex items-center gap-3 hover:shadow-md transition text-left"
+        >
+          <div className="w-11 h-11 rounded-2xl bg-[#AF52DE]/10 flex items-center justify-center">
+            <span className="text-xl">📹</span>
+          </div>
+          <div className="flex-1">
+            <h4 className="text-sm font-semibold text-foreground">View CCTV Cameras</h4>
+            <p className="text-xs text-muted-foreground">100+ surveillance points across Delhi</p>
+          </div>
+          <span className="text-muted-foreground">›</span>
+        </button>
       </div>
     </div>
   );

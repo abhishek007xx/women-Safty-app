@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Fetch nearby safe places from Overpass API (OpenStreetMap)
-// Types: police, hospital, metro (railway station)
+// Categories: police, hospital, metro, pharmacy, fire_station, bus_stop
+// Restricted to Delhi NCR area via bounding box
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const lat = searchParams.get("lat");
   const lng = searchParams.get("lng");
-  const radius = searchParams.get("radius") || "2000"; // 2km default
+  const radius = searchParams.get("radius") || "3000"; // 3km default
+  const type = searchParams.get("type"); // optional: single type filter
 
   if (!lat || !lng) {
     return NextResponse.json({ error: "lat and lng are required" }, { status: 400 });
@@ -15,11 +17,52 @@ export async function GET(request: NextRequest) {
   const latNum = parseFloat(lat);
   const lngNum = parseFloat(lng);
 
+  // Delhi bounding box check — reject if outside Delhi
+  const DELHI_BOUNDS = { north: 28.88, south: 28.40, east: 77.35, west: 76.83 };
+  const isInDelhi =
+    latNum <= DELHI_BOUNDS.north &&
+    latNum >= DELHI_BOUNDS.south &&
+    lngNum <= DELHI_BOUNDS.east &&
+    lngNum >= DELHI_BOUNDS.west;
+
+  // If outside Delhi, clamp to Delhi center
+  const queryLat = isInDelhi ? latNum : 28.6139;
+  const queryLng = isInDelhi ? lngNum : 77.2090;
+
+  // Build Overpass query based on requested type or all types
+  const buildQuery = (t: string | null) => {
+    if (t === "police") {
+      return `node["amenity"="police"](around:${radius},${queryLat},${queryLng});`;
+    }
+    if (t === "hospital") {
+      return `node["amenity"="hospital"](around:${radius},${queryLat},${queryLng});node["amenity"="clinic"](around:${radius},${queryLat},${queryLng});`;
+    }
+    if (t === "metro") {
+      return `node["railway"="station"]["station"="subway"](around:${radius},${queryLat},${queryLng});node["railway"="station"](around:${radius},${queryLat},${queryLng});`;
+    }
+    if (t === "pharmacy") {
+      return `node["amenity"="pharmacy"](around:${radius},${queryLat},${queryLng});`;
+    }
+    if (t === "fire_station") {
+      return `node["amenity"="fire_station"](around:${radius},${queryLat},${queryLng});`;
+    }
+    if (t === "bus_stop") {
+      return `node["highway"="bus_stop"](around:${radius},${queryLat},${queryLng});`;
+    }
+    // All types
+    return `
+      node["amenity"="police"](around:${radius},${queryLat},${queryLng});
+      node["amenity"="hospital"](around:${radius},${queryLat},${queryLng});
+      node["amenity"="clinic"](around:${radius},${queryLat},${queryLng});
+      node["railway"="station"](around:${radius},${queryLat},${queryLng});
+      node["amenity"="pharmacy"](around:${radius},${queryLat},${queryLng});
+      node["amenity"="fire_station"](around:${radius},${queryLat},${queryLng});
+    `;
+  };
+
   const query = `[out:json][timeout:25];
 (
-  node["amenity"="police"](around:${radius},${latNum},${lngNum});
-  node["amenity"="hospital"](around:${radius},${latNum},${lngNum});
-  node["railway"="station"](around:${radius},${latNum},${lngNum});
+  ${buildQuery(type)}
 );
 out body;`;
 
@@ -31,11 +74,30 @@ out body;`;
     });
 
     if (!resp.ok) {
-      // Fallback: return empty instead of error so UI can handle gracefully
       return NextResponse.json({ places: [], error: "Overpass API unavailable" });
     }
 
     const data = await resp.json();
+
+    const icons: Record<string, string> = {
+      police: "🚔",
+      hospital: "🏥",
+      clinic: "🏥",
+      metro: "🚇",
+      pharmacy: "💊",
+      fire_station: "🚒",
+      bus_stop: "🚌",
+    };
+
+    const colors: Record<string, string> = {
+      police: "#5E5CE6",
+      hospital: "#FF3B30",
+      clinic: "#FF3B30",
+      metro: "#FF9500",
+      pharmacy: "#34C759",
+      fire_station: "#FF6B35",
+      bus_stop: "#5856D6",
+    };
 
     const places = (data.elements || [])
       .map((el: {
@@ -44,9 +106,13 @@ out body;`;
         lon?: number;
         tags?: Record<string, string>;
       }) => {
-        let type: "police" | "hospital" | "metro" = "metro";
-        if (el.tags?.amenity === "police") type = "police";
-        else if (el.tags?.amenity === "hospital") type = "hospital";
+        let placeType: string = "metro";
+        if (el.tags?.amenity === "police") placeType = "police";
+        else if (el.tags?.amenity === "hospital" || el.tags?.amenity === "clinic") placeType = "hospital";
+        else if (el.tags?.amenity === "pharmacy") placeType = "pharmacy";
+        else if (el.tags?.amenity === "fire_station") placeType = "fire_station";
+        else if (el.tags?.railway === "station") placeType = "metro";
+        else if (el.tags?.highway === "bus_stop") placeType = "bus_stop";
 
         const pLat = el.lat;
         const pLng = el.lon;
@@ -63,26 +129,21 @@ out body;`;
             Math.sin(dLng / 2) ** 2;
         const distance = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-        const icons: Record<string, string> = {
-          police: "🚔",
-          hospital: "🏥",
-          metro: "🚇",
-        };
-
         return {
           id: el.id,
-          name: el.tags?.name || `${type.charAt(0).toUpperCase() + type.slice(1)} Station`,
-          type,
+          name: el.tags?.name || `${placeType.charAt(0).toUpperCase() + placeType.slice(1)} Station`,
+          type: placeType,
           lat: pLat,
           lng: pLng,
-          icon: icons[type],
+          icon: icons[placeType] || "📍",
+          color: colors[placeType] || "#5E5CE6",
           distance: Math.round(distance),
         };
       })
       .filter(Boolean)
       .sort((a: { distance: number }, b: { distance: number }) => a.distance - b.distance);
 
-    return NextResponse.json({ places });
+    return NextResponse.json({ places, inDelhi: isInDelhi });
   } catch (error) {
     console.error("Places API error:", error);
     return NextResponse.json({ places: [], error: "Failed to fetch places" });
