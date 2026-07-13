@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
         const resp = await fetch(url, {
           signal: controller.signal,
-          headers: { "User-Agent": "SafeHer-App/1.0" },
+          headers: { "User-Agent": "WayGuard-App/1.0" },
         });
         clearTimeout(timeout);
 

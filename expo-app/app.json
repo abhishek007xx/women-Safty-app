@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "SafeHer",
+    "slug": "safeher",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "safeher",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#5E5CE6"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.safeher.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SafeHer needs your location to show your position on the map, plan safe routes, and share your location during emergencies.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "SafeHer needs background location to monitor your safety during active trips.",
+        "NSCameraUsageDescription": "SafeHer needs camera access for safety features."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#5E5CE6"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CALL_PHONE",
+        "VIBRATE"
+      ],
+      "package": "com.safeher.app"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow SafeHer to use your location for safety monitoring."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}

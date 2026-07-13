@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Navigation, Clock, Gauge, Route as RouteIcon, MapPin, AlertTriangle, Shield, Phone, ChevronDown, ChevronUp } from "lucide-react";
+import { Navigation, Clock, Gauge, Route as RouteIcon, MapPin, AlertTriangle, Shield, Phone, ChevronDown, ChevronUp, Compass } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
 import { getCurrentPosition } from "@/lib/config";
-import { haversineDistance, getMinDistanceToRoute, formatDistance } from "@/lib/geo";
+import { haversineDistance, getMinDistanceToRoute, formatDistance, formatTimer, formatDuration, calculateBearing, bearingToCompass } from "@/lib/geo";
 
 export function ActiveTripScreen() {
   const tripRoute = useAppStore((s) => s.tripRoute);
@@ -13,6 +13,7 @@ export function ActiveTripScreen() {
   const tripDistance = useAppStore((s) => s.tripDistance);
   const tripSpeed = useAppStore((s) => s.tripSpeed);
   const destination = useAppStore((s) => s.destination);
+  const transportMode = useAppStore((s) => s.transportMode);
   const endActiveTrip = useAppStore((s) => s.endActiveTrip);
   const updateTripStats = useAppStore((s) => s.updateTripStats);
   const setTripTimer = useAppStore((s) => s.setTripTimer);
@@ -20,12 +21,14 @@ export function ActiveTripScreen() {
   const triggerSOS = useAppStore((s) => s.triggerSOS);
 
   const [currentPos, setCurrentPos] = useState<{ lng: number; lat: number } | null>(null);
+  const [userHeading, setUserHeading] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [deviation, setDeviation] = useState(0);
   const [showInfo, setShowInfo] = useState(true);
   const [warning, setWarning] = useState("");
+  const [avgSpeed, setAvgSpeed] = useState(0);
   const watchIdRef = useRef<number | null>(null);
-  const locationHistoryRef = useRef<{ lng: number; lat: number; speed: number; timestamp: number }[]>([]);
+  const locationHistoryRef = useRef<{ lng: number; lat: number; speed: number; timestamp: number; heading: number | null }[]>([]);
   const totalDistanceRef = useRef(0);
 
   // Start GPS tracking
@@ -34,21 +37,36 @@ export function ActiveTripScreen() {
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        const { longitude, latitude, speed } = pos.coords;
+        const { longitude, latitude, speed, heading } = pos.coords;
         const now = Date.now();
         const newSpeed = speed ? speed * 3.6 : 0; // m/s to km/h
 
         setCurrentPos({ lng: longitude, lat: latitude });
 
-        // Calculate distance traveled
-        if (locationHistoryRef.current.length > 0) {
-          const lastLoc = locationHistoryRef.current[locationHistoryRef.current.length - 1];
-          totalDistanceRef.current += haversineDistance(lastLoc.lat, lastLoc.lng, latitude, longitude);
+        // Update heading if available
+        if (heading !== null && heading !== undefined && !isNaN(heading)) {
+          setUserHeading(heading);
         }
 
-        locationHistoryRef.current.push({ lng: longitude, lat: latitude, speed: newSpeed, timestamp: now });
+        // Calculate distance traveled (only if moved > 3 meters to avoid GPS jitter)
+        if (locationHistoryRef.current.length > 0) {
+          const lastLoc = locationHistoryRef.current[locationHistoryRef.current.length - 1];
+          const moved = haversineDistance(lastLoc.lat, lastLoc.lng, latitude, longitude);
+          if (moved > 3) {
+            totalDistanceRef.current += moved;
+          }
+        }
 
-        // Update trip stats
+        locationHistoryRef.current.push({ lng: longitude, lat: latitude, speed: newSpeed, timestamp: now, heading: heading ?? null });
+
+        // Calculate average speed from history (last 10 points)
+        const recentHistory = locationHistoryRef.current.slice(-10);
+        const avgSpeedCalc = recentHistory.length > 0
+          ? recentHistory.reduce((sum, loc) => sum + loc.speed, 0) / recentHistory.length
+          : 0;
+        setAvgSpeed(avgSpeedCalc);
+
+        // Update trip stats (use average speed for more stable display)
         updateTripStats(newSpeed, totalDistanceRef.current);
 
         // Check route deviation
@@ -71,7 +89,7 @@ export function ActiveTripScreen() {
         }
       },
       (err) => console.error("GPS error:", err),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     );
 
     return () => {
@@ -79,23 +97,35 @@ export function ActiveTripScreen() {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
     };
-  }, [tripRoute]);
+  }, [tripRoute, updateTripStats]);
 
   // Timer
   useEffect(() => {
     if (!tripStartTime) return;
     const timer = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - tripStartTime) / 1000));
+      const elapsedSec = Math.floor((Date.now() - tripStartTime) / 1000);
+      setElapsed(elapsedSec);
+      setTripTimer(elapsedSec);
     }, 1000);
     return () => clearInterval(timer);
-  }, [tripStartTime]);
+  }, [tripStartTime, setTripTimer]);
 
-  const formatTime = (seconds: number) => {
-    const h = String(Math.floor(seconds / 3600)).padStart(2, "0");
-    const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
-    const s = String(seconds % 60).padStart(2, "0");
-    return `${h}:${m}:${s}`;
-  };
+  // Calculate remaining distance and ETA
+  const destDistance = currentPos && tripRoute && tripRoute.length > 0
+    ? haversineDistance(currentPos.lat, currentPos.lng, tripRoute[tripRoute.length - 1][1], tripRoute[tripRoute.length - 1][0])
+    : 0;
+
+  // Calculate ETA based on remaining distance and average speed
+  const eta = destDistance > 0 && avgSpeed > 1
+    ? (destDistance / (avgSpeed * 1000 / 3600)) // seconds
+    : destDistance > 0
+    ? (destDistance / (transportMode === "walking" ? 1.4 : transportMode === "driving" ? 8.3 : 5.6)) // fallback speed
+    : 0;
+
+  // Calculate bearing to destination (direction user should head)
+  const bearingToDest = currentPos && tripRoute && tripRoute.length > 0
+    ? calculateBearing(currentPos.lat, currentPos.lng, tripRoute[tripRoute.length - 1][1], tripRoute[tripRoute.length - 1][0])
+    : 0;
 
   const mapRoutes = tripRoute
     ? [{ id: "active-route", coordinates: tripRoute, color: "#34C759", selected: true }]
@@ -111,10 +141,6 @@ export function ActiveTripScreen() {
     markers.push({ lng: dest[0], lat: dest[1], color: "#FF3B30" });
   }
 
-  const destDistance = currentPos && tripRoute && tripRoute.length > 0
-    ? haversineDistance(currentPos.lat, currentPos.lng, tripRoute[tripRoute.length - 1][1], tripRoute[tripRoute.length - 1][0])
-    : 0;
-
   return (
     <div className="flex-1 flex flex-col bg-[#0a0e1a] overflow-hidden relative">
       {/* Full Screen Map */}
@@ -125,7 +151,9 @@ export function ActiveTripScreen() {
             zoom={16}
             routes={mapRoutes}
             markers={markers}
-            style="mapbox://styles/mapbox/streets-v12"
+            showUserLocation
+            userLocation={currentPos}
+            userHeading={userHeading}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-muted">
@@ -147,7 +175,7 @@ export function ActiveTripScreen() {
           <div className="w-px h-4 bg-border" />
           <div className="flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="text-sm font-semibold text-foreground font-mono">{formatTime(elapsed)}</span>
+            <span className="text-sm font-semibold text-foreground font-mono">{formatTimer(elapsed)}</span>
           </div>
         </div>
         <button
@@ -211,12 +239,12 @@ export function ActiveTripScreen() {
               )}
             </div>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-3 gap-2 mb-4">
+            {/* Stats Grid - 2 rows for better info */}
+            <div className="grid grid-cols-3 gap-2 mb-2">
               <div className="bg-muted/50 rounded-2xl p-3 text-center">
                 <Gauge className="h-5 w-5 text-[#5E5CE6] mx-auto mb-1" />
-                <p className="text-xl font-bold text-foreground">{tripSpeed.toFixed(1)}</p>
-                <p className="text-[10px] text-muted-foreground font-medium">km/h</p>
+                <p className="text-xl font-bold text-foreground">{avgSpeed.toFixed(1)}</p>
+                <p className="text-[10px] text-muted-foreground font-medium">km/h avg</p>
               </div>
               <div className="bg-muted/50 rounded-2xl p-3 text-center">
                 <RouteIcon className="h-5 w-5 text-[#34C759] mx-auto mb-1" />
@@ -225,10 +253,46 @@ export function ActiveTripScreen() {
               </div>
               <div className="bg-muted/50 rounded-2xl p-3 text-center">
                 <Clock className="h-5 w-5 text-[#AF52DE] mx-auto mb-1" />
-                <p className="text-xl font-bold text-foreground font-mono">{formatTime(elapsed).slice(3)}</p>
+                <p className="text-xl font-bold text-foreground font-mono">{formatTimer(elapsed).slice(3)}</p>
                 <p className="text-[10px] text-muted-foreground font-medium">elapsed</p>
               </div>
             </div>
+
+            {/* Second row: ETA, Distance remaining, Direction */}
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="bg-muted/50 rounded-2xl p-3 text-center">
+                <Navigation className="h-5 w-5 text-[#FF9500] mx-auto mb-1" />
+                <p className="text-lg font-bold text-foreground">{formatDistance(destDistance)}</p>
+                <p className="text-[10px] text-muted-foreground font-medium">to destination</p>
+              </div>
+              <div className="bg-muted/50 rounded-2xl p-3 text-center">
+                <Clock className="h-5 w-5 text-[#FF3B30] mx-auto mb-1" />
+                <p className="text-lg font-bold text-foreground">{eta > 0 ? formatDuration(eta) : "--"}</p>
+                <p className="text-[10px] text-muted-foreground font-medium">ETA</p>
+              </div>
+              <div className="bg-muted/50 rounded-2xl p-3 text-center">
+                <Compass className="h-5 w-5 text-[#5E5CE6] mx-auto mb-1" />
+                <p className="text-lg font-bold text-foreground">
+                  {userHeading !== null ? `${bearingToCompass(userHeading)}` : "--"}
+                </p>
+                <p className="text-[10px] text-muted-foreground font-medium">
+                  {userHeading !== null ? `${Math.round(userHeading)}° facing` : "heading"}
+                </p>
+              </div>
+            </div>
+
+            {/* Direction to destination hint */}
+            {destDistance > 100 && (
+              <div className="flex items-center gap-2 mb-4 px-3 py-2 rounded-xl bg-[#5E5CE6]/10 border border-[#5E5CE6]/20">
+                <Navigation
+                  className="h-4 w-4 text-[#5E5CE6] shrink-0"
+                  style={{ transform: `rotate(${bearingToDest}deg)` }}
+                />
+                <span className="text-xs text-foreground">
+                  Head <span className="font-bold text-[#5E5CE6]">{bearingToCompass(bearingToDest)}</span> ({Math.round(bearingToDest)}°) to reach your destination
+                </span>
+              </div>
+            )}
 
             {/* Deviation Indicator */}
             {tripRoute && (

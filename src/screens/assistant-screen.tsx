@@ -65,7 +65,7 @@ export function AssistantScreen() {
             <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#34C759] border-2 border-white" />
           </div>
           <div>
-            <p className="text-sm font-bold text-foreground">SafeHer AI</p>
+            <p className="text-sm font-bold text-foreground">WayGuard AI</p>
             <p className="text-xs text-[#34C759] font-medium">● Online & ready to help</p>
           </div>
         </div>

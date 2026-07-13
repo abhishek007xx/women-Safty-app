@@ -1,11 +1,11 @@
-// SafeHer Configuration — Mapbox & Supabase
+// WayGuard Configuration — Mapbox & Supabase
 export const CONFIG = {
   // Mapbox (used for map rendering + geocoding + directions)
-  MAPBOX_TOKEN: process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "YOUR_MAPBOX_PUBLIC_TOKEN",
+  MAPBOX_TOKEN: "",
 
   // Supabase
-  SUPABASE_URL: "https://kpxnnqiimbdgonlretgy.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_jdJ_hfZnhyQtKxZ2_2R1Aw_Utdfsc_Y",
+  SUPABASE_URL: "",
+  SUPABASE_ANON_KEY: "",
 
   // App defaults — New Delhi
   DEFAULT_CENTER: { lng: 77.209, lat: 28.6139 },

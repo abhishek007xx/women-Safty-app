@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import ZAI from "z-ai-web-dev-sdk";
 
-const SYSTEM_PROMPT = `You are SafeHer AI, a personal safety assistant for women. Your role is to provide helpful, practical, and empowering safety advice. You are knowledgeable about:
+const SYSTEM_PROMPT = `You are WayGuard AI, a personal safety assistant for women. Your role is to provide helpful, practical, and empowering safety advice. You are knowledgeable about:
 
 - Safe route planning and area safety assessment
 - Emergency procedures and helpline numbers (Indian context: 112 for police, 181 for women helpline, 1098 for child helpline)

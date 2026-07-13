@@ -1,17 +1,17 @@
 {
-  "name": "SafeHer — Women Safety Companion",
-  "short_name": "SafeHer",
-  "description": "Your personal safety companion. Smart trip tracking, SOS alerts, live location sharing, and nearby safe places.",
+  "name": "WayGuard — Your Safety Companion",
+  "short_name": "WayGuard",
+  "description": "Your way. Our guard. Smart trip tracking, SOS alerts, live location sharing, and nearby safe places.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#5E5CE6",
+  "background_color": "#1A1A2E",
   "theme_color": "#5E5CE6",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/logo.svg",
+      "src": "/wayguard-logo.png",
       "sizes": "any",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

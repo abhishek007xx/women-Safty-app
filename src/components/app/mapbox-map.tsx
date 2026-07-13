@@ -27,6 +27,7 @@ interface MapboxMapProps {
   routes?: RouteData[];
   showUserLocation?: boolean;
   userLocation?: { lng: number; lat: number } | null;
+  userHeading?: number | null; // degrees 0-360 (0=North)
   fitBounds?: [[number, number], [number, number]] | null;
   onMapReady?: (map: maplibregl.Map) => void;
   onMapClick?: (lng: number, lat: number) => void;
@@ -68,6 +69,7 @@ export function MapboxMap({
   routes = [],
   showUserLocation = false,
   userLocation = null,
+  userHeading = null,
   fitBounds = null,
   onMapReady,
   onMapClick,
@@ -199,28 +201,98 @@ export function MapboxMap({
     });
   }, [markers]);
 
-  // Update user location marker
+  // Update user location marker with heading/direction
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !showUserLocation || !userLocation) return;
 
     if (!userMarkerRef.current) {
+      // Create user marker with direction indicator
       const el = document.createElement("div");
       el.style.cssText = `
-        width: 22px;
-        height: 22px;
+        position: relative;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      `;
+
+      // Outer pulse ring
+      const pulseRing = document.createElement("div");
+      pulseRing.style.cssText = `
+        position: absolute;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: rgba(94, 92, 230, 0.2);
+        animation: userPulse 2s infinite;
+      `;
+
+      // Direction arrow (only visible when heading is available)
+      const arrow = document.createElement("div");
+      arrow.className = "user-heading-arrow";
+      arrow.style.cssText = `
+        position: absolute;
+        width: 0;
+        height: 0;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-bottom: 14px solid #5E5CE6;
+        top: -10px;
+        transition: transform 0.3s ease;
+        display: none;
+        filter: drop-shadow(0 1px 3px rgba(0,0,0,0.4));
+      `;
+
+      // Center dot
+      const dot = document.createElement("div");
+      dot.style.cssText = `
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         background: #5E5CE6;
         border: 3px solid white;
-        box-shadow: 0 0 0 5px rgba(94, 92, 230, 0.3), 0 2px 8px rgba(0,0,0,0.3);
+        box-shadow: 0 0 0 4px rgba(94, 92, 230, 0.3), 0 2px 8px rgba(0,0,0,0.3);
+        position: relative;
+        z-index: 2;
       `;
+
+      el.appendChild(pulseRing);
+      el.appendChild(arrow);
+      el.appendChild(dot);
+
+      // Add pulse animation style if not already added
+      if (!document.getElementById("user-marker-pulse-style")) {
+        const style = document.createElement("style");
+        style.id = "user-marker-pulse-style";
+        style.textContent = `
+          @keyframes userPulse {
+            0%, 100% { transform: scale(1); opacity: 0.4; }
+            50% { transform: scale(1.5); opacity: 0; }
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
       userMarkerRef.current = new maplibregl.Marker({ element: el })
         .setLngLat([userLocation.lng, userLocation.lat])
         .addTo(map);
     } else {
       userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
     }
-  }, [userLocation, showUserLocation]);
+
+    // Update heading arrow rotation
+    const arrowEl = userMarkerRef.current.getElement().querySelector(".user-heading-arrow") as HTMLElement;
+    if (arrowEl) {
+      if (userHeading !== null && userHeading !== undefined) {
+        arrowEl.style.display = "block";
+        arrowEl.style.transform = `rotate(${userHeading}deg)`;
+      } else {
+        arrowEl.style.display = "none";
+      }
+    }
+  }, [userLocation, showUserLocation, userHeading]);
 
   // Fit bounds
   useEffect(() => {

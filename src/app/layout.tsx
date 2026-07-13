@@ -10,15 +10,15 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "SafeHer — Women Safety Companion",
-  description: "Your personal safety companion. Smart trip tracking, SOS alerts, live location sharing, and nearby safe places.",
-  keywords: ["SafeHer", "women safety", "SOS", "safe routes", "live tracking", "safety app"],
-  authors: [{ name: "SafeHer Team" }],
+  title: "WayGuard — Your Safety Companion",
+  description: "Your way. Our guard. Smart trip tracking, SOS alerts, live location sharing, and nearby safe places.",
+  keywords: ["WayGuard", "women safety", "SOS", "safe routes", "live tracking", "safety app"],
+  authors: [{ name: "WayGuard Team" }],
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "SafeHer",
+    title: "WayGuard",
   },
 };
 

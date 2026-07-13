@@ -109,7 +109,7 @@ export function ProfileScreen() {
 
         {/* App Version */}
         <div className="px-5 pb-3 text-center">
-          <p className="text-xs text-muted-foreground">SafeHer v1.0.0</p>
+          <p className="text-xs text-muted-foreground">WayGuard v1.0.0</p>
           <p className="text-[10px] text-muted-foreground/70 mt-0.5">Your safety, our priority</p>
         </div>
 

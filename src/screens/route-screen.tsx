@@ -6,7 +6,7 @@ import { useAppStore } from "@/store/app-store";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { MapboxMap, createEmojiMarker, type RouteData } from "@/components/app/mapbox-map";
 import { getCurrentPosition } from "@/lib/config";
-import { calculateRouteSafety, getSafetyColor, getSafetyLabel, formatDistance, formatDuration, haversineDistance } from "@/lib/geo";
+import { calculateRouteSafety, getSafetyColor, getSafetyLabel, getSafetyDescription, formatDistance, formatDuration, haversineDistance } from "@/lib/geo";
 import { RISK_ZONES } from "@/lib/safety-data";
 
 interface GeocodeResult {
@@ -359,13 +359,16 @@ export function RouteScreen() {
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {getSafetyLabel(route.score)} · {route.score >= 80 ? "Well-lit streets" : route.score >= 60 ? "Some low-light areas" : "High risk areas"}
+                          {getSafetyLabel(route.score)} · {getSafetyDescription(route.score)}
                         </p>
                       </div>
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-bold text-foreground">{formatDuration(route.duration)}</p>
                       <p className="text-xs text-muted-foreground">{formatDistance(route.distance)}</p>
+                      <p className="text-[10px] text-muted-foreground/70 mt-0.5">
+                        Arrive {new Date(Date.now() + route.duration * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 pt-2 border-t border-border/40">

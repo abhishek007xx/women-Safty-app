@@ -74,7 +74,7 @@ out body;`;
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
-          "User-Agent": "SafeHer-App/1.0",
+          "User-Agent": "WayGuard-App/1.0",
         },
         body: "data=" + encodeURIComponent(query),
         signal: controller.signal,

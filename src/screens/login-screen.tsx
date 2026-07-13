@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Shield, Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import Image from "next/image";
 import { useAppStore } from "@/store/app-store";
 
 export function LoginScreen() {
@@ -41,14 +42,22 @@ export function LoginScreen() {
   return (
     <div className="flex-1 flex flex-col bg-white overflow-y-auto no-scrollbar">
       {/* Hero */}
-      <div className="relative h-[38%] bg-gradient-to-br from-[#5E5CE6] via-[#7B5CE6] to-[#AF52DE] flex flex-col items-center justify-center rounded-b-[36px] overflow-hidden">
-        <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -translate-y-1/3 translate-x-1/3" />
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-white/10 rounded-full translate-y-1/3 -translate-x-1/3" />
-        <div className="relative w-20 h-20 rounded-3xl bg-white/15 backdrop-blur-md border border-white/30 flex items-center justify-center shadow-2xl mb-4">
-          <Shield className="h-10 w-10 text-white" fill="currentColor" />
+      <div className="relative h-[38%] bg-gradient-to-br from-[#1A1A2E] via-[#2D1B4E] to-[#5E5CE6] flex flex-col items-center justify-center rounded-b-[36px] overflow-hidden">
+        <div className="absolute top-0 right-0 w-40 h-40 bg-[#AF52DE]/20 rounded-full -translate-y-1/3 translate-x-1/3" />
+        <div className="absolute bottom-0 left-0 w-32 h-32 bg-[#FF3B5C]/10 rounded-full translate-y-1/3 -translate-x-1/3" />
+        <div className="relative w-24 h-24 rounded-3xl overflow-hidden bg-white/10 backdrop-blur-md border border-white/20 shadow-2xl mb-4">
+          <Image
+            src="/wayguard-logo.png"
+            alt="WayGuard Logo"
+            fill
+            className="object-contain"
+            priority
+          />
         </div>
-        <h1 className="text-3xl font-bold text-white tracking-tight">SafeHer</h1>
-        <p className="text-white/80 text-sm mt-1">Your Safety, Our Priority</p>
+        <h1 className="text-3xl font-bold text-white tracking-tight">
+          Way<span className="text-[#FF3B5C]">Guard</span>
+        </h1>
+        <p className="text-white/80 text-sm mt-1 tracking-widest uppercase">Your Way. Our Guard.</p>
       </div>
 
       {/* Form */}

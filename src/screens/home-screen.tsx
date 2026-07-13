@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import { Search, Mic, Share2, Route, MapPin, Phone, Layers, AlertTriangle, Sparkles, ChevronRight, Zap, Navigation, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, Mic, Share2, Route, MapPin, Phone, Layers, AlertTriangle, Sparkles, ChevronRight, Zap, Navigation, Loader2, Compass } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
 import { getCurrentPosition } from "@/lib/config";
 import { RISK_ZONES } from "@/lib/safety-data";
 import { CCTV_CAMERAS } from "@/lib/cctv-data";
+import { haversineDistance, getTimeGreeting, isNightTime } from "@/lib/geo";
 
 export function HomeScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
@@ -20,6 +21,7 @@ export function HomeScreen() {
   const tripActive = useAppStore((s) => s.tripActive);
   const safetyLayers = useAppStore((s) => s.safetyLayers);
   const cctvEnabled = safetyLayers.find((l) => l.id === "cctv-coverage")?.enabled ?? false;
+  const [userHeading, setUserHeading] = useState<number | null>(null);
 
   // Get user location on mount
   useEffect(() => {
@@ -27,6 +29,9 @@ export function HomeScreen() {
       getCurrentPosition().then((pos) => {
         if (pos) {
           setUserLocation({ lng: pos.coords.longitude, lat: pos.coords.latitude });
+          if (pos.coords.heading !== null && pos.coords.heading !== undefined && !isNaN(pos.coords.heading)) {
+            setUserHeading(pos.coords.heading);
+          }
         } else {
           // Fallback to Delhi center (Connaught Place)
           setUserLocation({ lng: 77.219, lat: 28.6328 });
@@ -35,27 +40,53 @@ export function HomeScreen() {
     }
   }, [userLocation, setUserLocation]);
 
-  // Calculate safety score based on nearest risk zones
+  // Track heading changes continuously
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (pos.coords.heading !== null && pos.coords.heading !== undefined && !isNaN(pos.coords.heading)) {
+          setUserHeading(pos.coords.heading);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  // Calculate safety score based on nearest risk zones + time of day
   useEffect(() => {
     if (!userLocation) return;
-    let maxRisk = 0;
+    const isNight = isNightTime();
+    let totalRisk = 0;
+    let zonesNearby = 0;
+
     for (const zone of RISK_ZONES) {
-      // haversine approximation
-      const R = 6371000;
-      const dLat = ((zone.lat - userLocation.lat) * Math.PI) / 180;
-      const dLng = ((zone.lng - userLocation.lng) * Math.PI) / 180;
-      const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos((userLocation.lat * Math.PI) / 180) *
-          Math.cos((zone.lat * Math.PI) / 180) *
-          Math.sin(dLng / 2) ** 2;
-      const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      if (dist < 1000 && zone.riskScore > maxRisk) {
-        maxRisk = zone.riskScore;
+      const dist = haversineDistance(userLocation.lat, userLocation.lng, zone.lat, zone.lng);
+      const radius = zone.radius || 500; // 500m influence radius
+      if (dist < radius) {
+        // Closer = more influence
+        const proximityFactor = 1 - dist / radius;
+        // Apply night risk multiplier
+        const nightMultiplier = isNight && zone.nightRisk ? zone.nightRisk : 1.0;
+        totalRisk += zone.riskScore * proximityFactor * nightMultiplier;
+        zonesNearby++;
       }
     }
-    const score = Math.max(40, Math.round(100 - maxRisk * 0.5));
-    setSafetyScore(score);
+
+    let score: number;
+    if (zonesNearby === 0) {
+      score = 95; // No risk zones nearby
+    } else {
+      const avgRisk = totalRisk / zonesNearby;
+      // Time of day factor: night increases risk
+      const timeFactor = isNight ? 1.2 : 1.0;
+      score = Math.round(100 - avgRisk * 0.6 * timeFactor);
+    }
+    setSafetyScore(Math.max(20, Math.min(100, score)));
   }, [userLocation, setSafetyScore]);
 
   const quickActions = [
@@ -136,7 +167,7 @@ export function HomeScreen() {
       <div className="px-5 pt-4 pb-3 bg-white">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">Good morning,</p>
+            <p className="text-xs text-muted-foreground">{getTimeGreeting()},</p>
             <h1 className="text-xl font-bold text-foreground">{user?.name?.split(" ")[0] || "User"} 👋</h1>
           </div>
           <button
@@ -170,6 +201,7 @@ export function HomeScreen() {
               markers={mapMarkers}
               showUserLocation
               userLocation={userLocation}
+              userHeading={userHeading}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
@@ -190,6 +222,18 @@ export function HomeScreen() {
             <AlertTriangle className="h-3.5 w-3.5 text-[#FF3B30]" />
             Risk Map
           </button>
+          {/* Compass / Heading indicator */}
+          {userHeading !== null && (
+            <div className="absolute right-3 top-3 w-12 h-12 rounded-full glass shadow-md flex flex-col items-center justify-center">
+              <div
+                className="relative w-8 h-8 flex items-center justify-center"
+                style={{ transform: `rotate(${-userHeading}deg)` }}
+              >
+                <Compass className="h-8 w-8 text-[#5E5CE6]" />
+              </div>
+              <span className="text-[8px] font-bold text-foreground -mt-1">{Math.round(userHeading)}°</span>
+            </div>
+          )}
         </div>
       </div>
 

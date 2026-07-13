@@ -1,12 +1,12 @@
 "use client";
 
-import { AlertTriangle, MapPin, TrendingDown, Shield, Loader2, Video } from "lucide-react";
+import { AlertTriangle, MapPin, TrendingDown, Shield, Loader2, Video, Moon, Clock } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { ScreenHeader } from "@/components/app/screen-header";
 import { MapboxMap, createEmojiMarker } from "@/components/app/mapbox-map";
 import { RISK_ZONES } from "@/lib/safety-data";
 import { CCTV_CAMERAS } from "@/lib/cctv-data";
-import { haversineDistance, formatDistance } from "@/lib/geo";
+import { haversineDistance, formatDistance, isNightTime, getTimeGreeting } from "@/lib/geo";
 
 export function CrimeRiskScreen() {
   const showScreen = useAppStore((s) => s.showScreen);
@@ -18,12 +18,29 @@ export function CrimeRiskScreen() {
   const riskZonesWithDistance = RISK_ZONES.map((z) => ({
     ...z,
     distance: userLocation ? haversineDistance(userLocation.lat, userLocation.lng, z.lat, z.lng) : 0,
+    isNight: isNightTime(),
   })).sort((a, b) => a.distance - b.distance);
 
-  const nearbyRisks = riskZonesWithDistance.filter((z) => z.distance < 5000).slice(0, 3);
+  const nearbyRisks = riskZonesWithDistance.filter((z) => z.distance < 5000).slice(0, 5);
   const safeAreas = riskZonesWithDistance
-    .filter((z) => z.riskScore < 30)
-    .slice(0, 3);
+    .filter((z) => z.riskScore < 30 && z.distance < 8000)
+    .slice(0, 5);
+
+  // Group risk zones by district for summary
+  const districtSummary = riskZonesWithDistance
+    .filter((z) => z.distance < 5000)
+    .reduce((acc, z) => {
+      if (!acc[z.district]) acc[z.district] = { count: 0, avgRisk: 0, zones: [] };
+      acc[z.district].count++;
+      acc[z.district].zones.push(z);
+      return acc;
+    }, {} as Record<string, { count: number; avgRisk: number; zones: typeof riskZonesWithDistance }>);
+
+  // Calculate average risk per district
+  Object.keys(districtSummary).forEach((d) => {
+    const zones = districtSummary[d].zones;
+    districtSummary[d].avgRisk = Math.round(zones.reduce((s, z) => s + z.riskScore, 0) / zones.length);
+  });
 
   // Map markers for risk zones
   const riskMarkers = riskZonesWithDistance
@@ -32,9 +49,10 @@ export function CrimeRiskScreen() {
       lng: z.lng,
       lat: z.lat,
       element: createEmojiMarker(z.riskScore > 60 ? "🔴" : z.riskScore > 40 ? "🟠" : "🟡", 20),
-      popup: `<div style="padding:4px 8px;text-align:center;">
+      popup: `<div style="padding:4px 8px;text-align:center;min-width:120px;">
         <strong>${z.name}</strong><br>
-        <span style="font-size:12px;color:#666;">Risk Score: ${z.riskScore}/100</span>
+        <span style="font-size:12px;color:#666;">Risk: ${z.riskScore}/100 · ${z.district}</span><br>
+        <span style="font-size:11px;color:#999;">${z.type}</span>
       </div>`,
     }));
 
@@ -118,11 +136,24 @@ export function CrimeRiskScreen() {
           </div>
         )}
 
+        {/* Night-time warning */}
+        {isNightTime() && (
+          <div className="px-5 pb-3">
+            <div className="rounded-2xl bg-[#1A1A2E] p-3 flex items-center gap-3 border border-[#5E5CE6]/30">
+              <Moon className="h-5 w-5 text-[#5E5CE6] shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-white">Night Time — Higher Risk</p>
+                <p className="text-[10px] text-white/70">Risk scores are multiplied at night. Exercise extra caution.</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Risk Areas List */}
         <div className="px-5 pb-4">
           <h3 className="text-sm font-bold text-foreground mb-2 px-1 flex items-center gap-1.5">
             <TrendingDown className="h-4 w-4 text-red-500" />
-            Risk Areas Near You
+            Risk Areas Near You ({nearbyRisks.length})
           </h3>
           <div className="space-y-2">
             {nearbyRisks.map((area, i) => (
@@ -132,16 +163,23 @@ export function CrimeRiskScreen() {
                   <div className="flex items-center gap-2">
                     <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="text-sm font-semibold text-foreground">{area.name}</span>
+                    {isNightTime() && area.nightRisk && area.nightRisk > 1.4 && (
+                      <Moon className="h-3 w-3 text-[#5E5CE6]" />
+                    )}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Risk score {area.riskScore}/100 · {formatDistance(area.distance)} away
+                    {area.district} · {area.type} · {formatDistance(area.distance)} away
+                  </p>
+                  <p className="text-[10px] text-muted-foreground/70 mt-0.5">
+                    Risk: {area.riskScore}/100
+                    {isNightTime() && area.nightRisk ? ` → ${Math.round(area.riskScore * area.nightRisk)} at night` : ""}
                   </p>
                 </div>
                 <span
                   className="text-[10px] px-2 py-1 rounded-full font-bold text-white"
-                  style={{ backgroundColor: getColor(area.riskScore) }}
+                  style={{ backgroundColor: getColor(isNightTime() && area.nightRisk ? Math.min(100, area.riskScore * area.nightRisk) : area.riskScore) }}
                 >
-                  {getLevel(area.riskScore)}
+                  {getLevel(isNightTime() && area.nightRisk ? Math.min(100, area.riskScore * area.nightRisk) : area.riskScore)}
                 </span>
               </div>
             ))}

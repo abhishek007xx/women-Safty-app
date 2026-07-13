@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     const resp = await fetch(url, {
       headers: {
-        "User-Agent": "SafeHer-App/1.0 (women safety app)",
+        "User-Agent": "WayGuard-App/1.0 (women safety app)",
       },
     });
 
